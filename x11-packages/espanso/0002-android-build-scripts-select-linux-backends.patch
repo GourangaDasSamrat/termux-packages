@@ -1,0 +1,87 @@
+Makes the native build scripts compile the Linux X11/evdev/xkbcommon C++ sources when the build host is Android.
+
+diff --git a/espanso-clipboard/build.rs b/espanso-clipboard/build.rs
+--- a/espanso-clipboard/build.rs
++++ b/espanso-clipboard/build.rs
+@@ -39,7 +39,7 @@ fn cc_config() {
+     println!("cargo:rustc-link-lib=dylib=stdc++");
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn cc_config() {
+     if cfg!(not(feature = "wayland")) {
+         println!("cargo:rerun-if-changed=src/x11/native/native.h");
+diff --git a/espanso-detect/build.rs b/espanso-detect/build.rs
+--- a/espanso-detect/build.rs
++++ b/espanso-detect/build.rs
+@@ -33,7 +33,7 @@ fn cc_config() {
+     println!("cargo:rustc-link-lib=dylib=stdc++");
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn cc_config() {
+     println!("cargo:rerun-if-changed=src/x11/native.cpp");
+     println!("cargo:rerun-if-changed=src/x11/native.h");
+diff --git a/espanso-info/build.rs b/espanso-info/build.rs
+--- a/espanso-info/build.rs
++++ b/espanso-info/build.rs
+@@ -33,7 +33,7 @@ fn cc_config() {
+     println!("cargo:rustc-link-lib=dylib=stdc++");
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn cc_config() {
+     if cfg!(not(feature = "wayland")) {
+         println!("cargo:rerun-if-changed=src/x11/native.h");
+diff --git a/espanso-inject/build.rs b/espanso-inject/build.rs
+--- a/espanso-inject/build.rs
++++ b/espanso-inject/build.rs
+@@ -33,7 +33,7 @@ fn cc_config() {
+     println!("cargo:rustc-link-lib=dylib=stdc++");
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn cc_config() {
+     println!("cargo:rerun-if-changed=src/evdev/native.h");
+     println!("cargo:rerun-if-changed=src/evdev/native.c");
+diff --git a/espanso-modulo/build.rs b/espanso-modulo/build.rs
+--- a/espanso-modulo/build.rs
++++ b/espanso-modulo/build.rs
+@@ -22,10 +22,10 @@ use std::path::PathBuf;
+ #[cfg(not(target_os = "windows"))]
+ use std::path::Path;
+ 
+-#[cfg(not(target_os = "linux"))]
++#[cfg(not(any(target_os = "linux", target_os = "android")))]
+ const WX_WIDGETS_ARCHIVE_NAME: &str = "wxWidgets-3.1.5-patched-version-3.zip";
+ 
+-#[cfg(not(target_os = "linux"))]
++#[cfg(not(any(target_os = "linux", target_os = "android")))]
+ const WX_WIDGETS_BUILD_OUT_DIR_ENV_NAME: &str = "WX_WIDGETS_BUILD_OUT_DIR";
+ 
+ #[cfg(target_os = "windows")]
+@@ -449,7 +449,7 @@ fn macos_link_search_path() -> Option<String> {
+     None
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn build_native() {
+     // Make sure wxWidgets is installed
+     // Depending on the installation package, the 'wx-config' command might be available under
+diff --git a/espanso-ui/build.rs b/espanso-ui/build.rs
+--- a/espanso-ui/build.rs
++++ b/espanso-ui/build.rs
+@@ -39,7 +39,7 @@ fn cc_config() {
+     }
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn cc_config() {
+     // Nothing to link on linux
+ }

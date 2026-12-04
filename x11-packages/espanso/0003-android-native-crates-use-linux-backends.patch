@@ -1,0 +1,229 @@
+Makes espanso-detect, espanso-inject, espanso-clipboard, espanso-info and espanso-ui select their Linux backends on Android.
+
+diff --git a/espanso-clipboard/src/lib.rs b/espanso-clipboard/src/lib.rs
+--- a/espanso-clipboard/src/lib.rs
++++ b/espanso-clipboard/src/lib.rs
+@@ -25,11 +25,11 @@ use log::info;
+ #[cfg(target_os = "windows")]
+ mod win32;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ mod x11;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ mod wayland;
+ 
+@@ -82,14 +82,14 @@ pub fn get_clipboard(_: ClipboardOptions) -> Result<Box<dyn Clipboard>> {
+     Ok(Box::new(cocoa::CocoaClipboard::new()?))
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ pub fn get_clipboard(_: ClipboardOptions) -> Result<Box<dyn Clipboard>> {
+     info!("using X11Clipboard");
+     Ok(Box::new(x11::X11Clipboard::new()?))
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ pub fn get_clipboard(options: ClipboardOptions) -> Result<Box<dyn Clipboard>> {
+     // TODO: On some Wayland compositors (currently sway), the "wlr-data-control" protocol
+diff --git a/espanso-detect/src/hotkey/keys.rs b/espanso-detect/src/hotkey/keys.rs
+--- a/espanso-detect/src/hotkey/keys.rs
++++ b/espanso-detect/src/hotkey/keys.rs
+@@ -504,7 +504,7 @@ impl ShortcutKey {
+     // NOTE: on linux, this method returns the KeySym and not the KeyCode
+     //       which should be obtained in other ways depending on the backend.
+     //       (X11 or Wayland)
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     pub fn to_code(&self) -> Option<u32> {
+         match self {
+             ShortcutKey::Alt => Some(0xFFE9),
+diff --git a/espanso-detect/src/layout/mod.rs b/espanso-detect/src/layout/mod.rs
+--- a/espanso-detect/src/layout/mod.rs
++++ b/espanso-detect/src/layout/mod.rs
+@@ -17,25 +17,25 @@
+  * along with espanso.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ mod x11;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ mod gnome;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ mod wayland;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ pub fn get_active_layout() -> Option<String> {
+     x11::get_active_layout()
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ pub fn get_active_layout() -> Option<String> {
+     if gnome::is_gnome() {
+@@ -50,7 +50,7 @@ pub fn get_active_layout() -> Option<String> {
+     }
+ }
+ 
+-#[cfg(not(target_os = "linux"))]
++#[cfg(not(any(target_os = "linux", target_os = "android")))]
+ pub fn get_active_layout() -> Option<String> {
+     // Not available on Windows and macOS yet
+     None
+diff --git a/espanso-detect/src/lib.rs b/espanso-detect/src/lib.rs
+--- a/espanso-detect/src/lib.rs
++++ b/espanso-detect/src/lib.rs
+@@ -28,11 +28,11 @@ pub mod layout;
+ #[cfg(target_os = "windows")]
+ pub mod win32;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ pub mod x11;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub mod evdev;
+ 
+ #[cfg(target_os = "macos")]
+@@ -111,7 +111,7 @@ pub fn get_source(options: SourceCreationOptions) -> Result<Box<dyn Source>> {
+     Ok(Box::new(mac::CocoaSource::new(&options.hotkeys)))
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ pub fn get_source(options: SourceCreationOptions) -> Result<Box<dyn Source>> {
+     if options.use_evdev {
+@@ -123,7 +123,7 @@ pub fn get_source(options: SourceCreationOptions) -> Result<Box<dyn Source>> {
+     }
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ pub fn get_source(options: SourceCreationOptions) -> Result<Box<dyn Source>> {
+     info!("using EVDEVSource");
+diff --git a/espanso-info/src/lib.rs b/espanso-info/src/lib.rs
+--- a/espanso-info/src/lib.rs
++++ b/espanso-info/src/lib.rs
+@@ -23,11 +23,11 @@ use log::info;
+ #[cfg(target_os = "windows")]
+ mod win32;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ mod x11;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ mod wayland;
+ 
+@@ -57,14 +57,14 @@ pub fn get_provider() -> Result<Box<dyn AppInfoProvider>> {
+     Ok(Box::new(cocoa::CocoaAppInfoProvider::new()))
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ pub fn get_provider() -> Result<Box<dyn AppInfoProvider>> {
+     info!("using X11AppInfoProvider");
+     Ok(Box::new(x11::X11AppInfoProvider::new()))
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ #[allow(clippy::match_str_case_mismatch)]
+ pub fn get_provider() -> Result<Box<dyn AppInfoProvider>> {
+diff --git a/espanso-inject/src/lib.rs b/espanso-inject/src/lib.rs
+--- a/espanso-inject/src/lib.rs
++++ b/espanso-inject/src/lib.rs
+@@ -25,14 +25,14 @@ pub mod keys;
+ #[cfg(target_os = "windows")]
+ mod win32;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ mod x11;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ mod evdev;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ mod linux;
+ 
+ #[cfg(target_os = "macos")]
+@@ -71,7 +71,7 @@ impl Default for InjectionOptions {
+             0
+         } else if cfg!(target_os = "macos") {
+             1
+-        } else if cfg!(target_os = "linux") {
++        } else if cfg!(any(target_os = "linux", target_os = "android")) {
+             #[allow(clippy::bool_to_int_with_if)]
+             if cfg!(feature = "wayland") {
+                 1
+@@ -144,7 +144,7 @@ pub fn get_injector(_options: InjectorCreationOptions) -> Result<Box<dyn Injecto
+     Ok(Box::new(mac::MacInjector::new()))
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(not(feature = "wayland"))]
+ pub fn get_injector(options: InjectorCreationOptions) -> Result<Box<dyn Injector>> {
+     if options.use_evdev {
+@@ -156,7 +156,7 @@ pub fn get_injector(options: InjectorCreationOptions) -> Result<Box<dyn Injector
+     }
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ #[cfg(feature = "wayland")]
+ pub fn get_injector(options: InjectorCreationOptions) -> Result<Box<dyn Injector>> {
+     info!("using EVDEVInjector");
+diff --git a/espanso-ui/src/lib.rs b/espanso-ui/src/lib.rs
+--- a/espanso-ui/src/lib.rs
++++ b/espanso-ui/src/lib.rs
+@@ -28,7 +28,7 @@ pub mod menu;
+ #[cfg(target_os = "windows")]
+ pub mod win32;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub mod linux;
+ 
+ #[cfg(target_os = "macos")]
+@@ -84,7 +84,7 @@ pub fn create_ui(options: UIOptions) -> Result<(Box<dyn UIRemote>, Box<dyn UIEve
+     Ok((Box::new(remote), Box::new(eventloop)))
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub fn create_ui(options: UIOptions) -> Result<(Box<dyn UIRemote>, Box<dyn UIEventLoop>)> {
+     let (remote, eventloop) = linux::create(linux::LinuxUIOptions {
+         notification_icon_path: options

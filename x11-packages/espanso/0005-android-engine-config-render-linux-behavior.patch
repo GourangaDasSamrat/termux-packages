@@ -1,0 +1,80 @@
+Makes the engine, config and render crates treat Android as Linux (default bash shell, filter_os linux, XKB key filtering, ASCII-only event injection).
+
+diff --git a/espanso-config/src/config/resolve.rs b/espanso-config/src/config/resolve.rs
+--- a/espanso-config/src/config/resolve.rs
++++ b/espanso-config/src/config/resolve.rs
+@@ -957,7 +957,7 @@ mod tests {
+             ("windows", "macos")
+         } else if cfg!(target_os = "macos") {
+             ("macos", "windows")
+-        } else if cfg!(target_os = "linux") {
++        } else if cfg!(any(target_os = "linux", target_os = "android")) {
+             ("linux", "macos")
+         } else {
+             ("invalid", "invalid")
+diff --git a/espanso-config/src/config/util.rs b/espanso-config/src/config/util.rs
+--- a/espanso-config/src/config/util.rs
++++ b/espanso-config/src/config/util.rs
+@@ -42,7 +42,7 @@ pub fn os_matches(os: &str) -> bool {
+     match os {
+         "macos" => cfg!(target_os = "macos"),
+         "windows" => cfg!(target_os = "windows"),
+-        "linux" => cfg!(target_os = "linux"),
++        "linux" => cfg!(any(target_os = "linux", target_os = "android")),
+         _ => false,
+     }
+ }
+@@ -52,7 +52,7 @@ mod tests {
+     use super::*;
+ 
+     #[test]
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     fn os_matches_linux() {
+         assert!(os_matches("linux"));
+         assert!(!os_matches("windows"));
+diff --git a/espanso-engine/src/dispatch/executor/text_inject.rs b/espanso-engine/src/dispatch/executor/text_inject.rs
+--- a/espanso-engine/src/dispatch/executor/text_inject.rs
++++ b/espanso-engine/src/dispatch/executor/text_inject.rs
+@@ -84,7 +84,7 @@ impl Executor for TextInjectExecutor<'_> {
+             {
+                 if inject_event.text.chars().count() > clipboard_threshold {
+                     self.clipboard_injector
+-                } else if cfg!(target_os = "linux") {
++                } else if cfg!(any(target_os = "linux", target_os = "android")) {
+                     if inject_event.text.is_ascii() {
+                         self.event_injector
+                     } else {
+diff --git a/espanso-engine/src/process/middleware/matcher.rs b/espanso-engine/src/process/middleware/matcher.rs
+--- a/espanso-engine/src/process/middleware/matcher.rs
++++ b/espanso-engine/src/process/middleware/matcher.rs
+@@ -186,7 +186,7 @@ fn is_event_of_interest(event_type: &EventType) -> bool {
+             // Skip linux Keyboard (XKB) Extension function and modifier keys
+             // In hex, they have the byte 3 = 0xfe
+             // See list in "keysymdef.h" file
+-            if cfg!(target_os = "linux") {
++            if cfg!(any(target_os = "linux", target_os = "android")) {
+                 if let (Key::Other(raw_code), None) = (&keyboard_event.key, &keyboard_event.value) {
+                     if (65025..=65276).contains(raw_code) {
+                         return false;
+@@ -243,7 +243,7 @@ fn should_skip_key_event_due_to_modifier_press(modifier_state: &ModifierState) -
+         modifier_state.is_meta_down
+     } else if cfg!(target_os = "windows") {
+         false
+-    } else if cfg!(target_os = "linux") {
++    } else if cfg!(any(target_os = "linux", target_os = "android")) {
+         modifier_state.is_alt_down || modifier_state.is_meta_down
+     } else {
+         unreachable!()
+diff --git a/espanso-render/src/extension/shell.rs b/espanso-render/src/extension/shell.rs
+--- a/espanso-render/src/extension/shell.rs
++++ b/espanso-render/src/extension/shell.rs
+@@ -191,7 +191,7 @@ impl Default for Shell {
+                 Some(MacShell::Zsh) => Self::Zsh,
+                 None | Some(MacShell::Sh) => Self::Sh,
+             }
+-        } else if cfg!(target_os = "linux") {
++        } else if cfg!(any(target_os = "linux", target_os = "android")) {
+             Self::Bash
+         } else {
+             panic!("invalid target os for shell")

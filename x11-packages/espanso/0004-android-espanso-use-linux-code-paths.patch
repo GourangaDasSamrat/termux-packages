@@ -1,0 +1,392 @@
+Makes the espanso binary crate use its Linux code paths (icons, config dirs, notifications, launcher flow) on Android.
+
+diff --git a/espanso/src/cli/daemon/keyboard_layout_watcher.rs b/espanso/src/cli/daemon/keyboard_layout_watcher.rs
+--- a/espanso/src/cli/daemon/keyboard_layout_watcher.rs
++++ b/espanso/src/cli/daemon/keyboard_layout_watcher.rs
+@@ -25,7 +25,7 @@ const WATCHER_INTERVAL: u64 = 1000;
+ 
+ pub fn initialize_and_spawn(watcher_notify: Sender<()>) -> Result<()> {
+     // On Windows and macOS we don't need to restart espanso when the layout changes
+-    if !cfg!(target_os = "linux") {
++    if !cfg!(any(target_os = "linux", target_os = "android")) {
+         return Ok(());
+     }
+ 
+diff --git a/espanso/src/cli/edit.rs b/espanso/src/cli/edit.rs
+--- a/espanso/src/cli/edit.rs
++++ b/espanso/src/cli/edit.rs
+@@ -22,7 +22,7 @@ use std::process::Command;
+ 
+ use super::{CliModule, CliModuleArgs};
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn default_editor() -> String {
+     "/bin/nano".to_owned()
+ }
+diff --git a/espanso/src/cli/launcher/mod.rs b/espanso/src/cli/launcher/mod.rs
+--- a/espanso/src/cli/launcher/mod.rs
++++ b/espanso/src/cli/launcher/mod.rs
+@@ -82,7 +82,7 @@ fn launcher_main(args: CliModuleArgs) -> i32 {
+     let backup_and_migrate_handler = Box::new(move || MigrationResult::Success);
+ 
+     let is_auto_start_page_enabled =
+-        !preferences.has_selected_auto_start_option() && !cfg!(target_os = "linux");
++        !preferences.has_selected_auto_start_option() && !cfg!(any(target_os = "linux", target_os = "android"));
+     let preferences_clone = preferences.clone();
+     let auto_start_handler = Box::new(move |auto_start| {
+         preferences_clone.set_has_selected_auto_start_option(true);
+@@ -101,7 +101,7 @@ fn launcher_main(args: CliModuleArgs) -> i32 {
+     });
+ 
+     let is_add_path_page_enabled =
+-        if cfg!(not(target_os = "linux")) && !preferences.has_completed_wizard() {
++        if cfg!(not(any(target_os = "linux", target_os = "android"))) && !preferences.has_completed_wizard() {
+             if cfg!(target_os = "macos") {
+                 !crate::path::is_espanso_in_path()
+             } else if paths.is_portable_mode {
+diff --git a/espanso/src/cli/service/mod.rs b/espanso/src/cli/service/mod.rs
+--- a/espanso/src/cli/service/mod.rs
++++ b/espanso/src/cli/service/mod.rs
+@@ -47,9 +47,9 @@ mod win;
+ #[cfg(target_os = "windows")]
+ use win::*;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ mod linux;
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ use linux::*;
+ 
+ mod stop;
+diff --git a/espanso/src/cli/worker/config.rs b/espanso/src/cli/worker/config.rs
+--- a/espanso/src/cli/worker/config.rs
++++ b/espanso/src/cli/worker/config.rs
+@@ -184,7 +184,7 @@ impl espanso_engine::process::UndoEnabledProvider for ConfigManager<'_> {
+         // Because we cannot filter out espanso-generated events when using the X11 record injection
+         // method, we need to disable undo_backspace to avoid looping (espanso picks up its own
+         // injections, causing the program to misbehave)
+-        if cfg!(target_os = "linux") && self.active().disable_x11_fast_inject() {
++        if cfg!(any(target_os = "linux", target_os = "android")) && self.active().disable_x11_fast_inject() {
+             return false;
+         }
+ 
+diff --git a/espanso/src/cli/worker/engine/dispatch/executor/clipboard_injector.rs b/espanso/src/cli/worker/engine/dispatch/executor/clipboard_injector.rs
+--- a/espanso/src/cli/worker/engine/dispatch/executor/clipboard_injector.rs
++++ b/espanso/src/cli/worker/engine/dispatch/executor/clipboard_injector.rs
+@@ -82,7 +82,7 @@ impl<'a> ClipboardInjectorAdapter<'a> {
+             custom_combination
+         } else if cfg!(target_os = "macos") {
+             vec![Key::Meta, Key::V]
+-        } else if cfg!(target_os = "linux") && cfg!(feature = "wayland") {
++        } else if cfg!(any(target_os = "linux", target_os = "android")) && cfg!(feature = "wayland") {
+             // Because on Wayland we currently don't have app-specific configs (and therefore no patches)
+             // we switch to the more supported SHIFT+INSERT combination
+             // See: https://github.com/espanso/espanso/issues/899
+diff --git a/espanso/src/cli/worker/engine/keyboard_layout_util.rs b/espanso/src/cli/worker/engine/keyboard_layout_util.rs
+--- a/espanso/src/cli/worker/engine/keyboard_layout_util.rs
++++ b/espanso/src/cli/worker/engine/keyboard_layout_util.rs
+@@ -22,7 +22,7 @@ use log::{info, warn};
+ 
+ fn generate_rmlvo_config(config: &dyn Config) -> Option<RMLVOConfig> {
+     // Not needed on Windows and macOS
+-    if !cfg!(target_os = "linux") {
++    if !cfg!(any(target_os = "linux", target_os = "android")) {
+         return None;
+     }
+ 
+diff --git a/espanso/src/cli/worker/ui/notification.rs b/espanso/src/cli/worker/ui/notification.rs
+--- a/espanso/src/cli/worker/ui/notification.rs
++++ b/espanso/src/cli/worker/ui/notification.rs
+@@ -58,7 +58,7 @@ impl<'a> NotificationManager<'a> {
+ impl espanso_engine::process::NotificationManager for NotificationManager<'_> {
+     fn notify_status_change(&self, enabled: bool) {
+         // Don't notify the status change outside Linux for now
+-        if !cfg!(target_os = "linux") {
++        if !cfg!(any(target_os = "linux", target_os = "android")) {
+             return;
+         }
+ 
+diff --git a/espanso/src/icon.rs b/espanso/src/icon.rs
+--- a/espanso/src/icon.rs
++++ b/espanso/src/icon.rs
+@@ -135,7 +135,7 @@ pub fn load_icon_paths(runtime_dir: &Path) -> Result<IconPaths> {
+     })
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub fn load_icon_paths(runtime_dir: &Path) -> Result<IconPaths> {
+     Ok(IconPaths {
+         logo: Some(extract_icon(ICON_BINARY, &runtime_dir.join("iconv2.png"))?),
+diff --git a/espanso/src/main.rs b/espanso/src/main.rs
+--- a/espanso/src/main.rs
++++ b/espanso/src/main.rs
+@@ -22,7 +22,7 @@
+ 
+ use std::path::PathBuf;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ use std::process::Command;
+ 
+ use clap::{App, AppSettings, Arg, ArgMatches, ErrorKind, SubCommand};
+@@ -629,7 +629,7 @@ SubCommand::with_name("install")
+         }
+ 
+         // try to invoke `kdotool` to see if you have it or not.
+-        #[cfg(target_os = "linux")]
++        #[cfg(any(target_os = "linux", target_os = "android"))]
+         if Command::new("kdotool")
+             .arg("getactivewindow")
+             .arg("getwindowclassname")
+diff --git a/espanso/src/patch/mod.rs b/espanso/src/patch/mod.rs
+--- a/espanso/src/patch/mod.rs
++++ b/espanso/src/patch/mod.rs
+@@ -39,7 +39,7 @@ fn get_builtin_patches() -> Vec<PatchDefinition> {
+     #[cfg(target_os = "macos")]
+     return vec![];
+ 
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "android"))]
+     return vec![
+         patches::linux::alacritty_terminal_x11::patch(),
+         patches::linux::emacs_x11::patch(),
+diff --git a/espanso/src/patch/patches/linux/alacritty_terminal_x11.rs b/espanso/src/patch/patches/linux/alacritty_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/alacritty_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/alacritty_terminal_x11.rs
+@@ -27,7 +27,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("Alacritty"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/emacs_x11.rs b/espanso/src/patch/patches/linux/emacs_x11.rs
+--- a/espanso/src/patch/patches/linux/emacs_x11.rs
++++ b/espanso/src/patch/patches/linux/emacs_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("Emacs"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/gedit_x11.rs b/espanso/src/patch/patches/linux/gedit_x11.rs
+--- a/espanso/src/patch/patches/linux/gedit_x11.rs
++++ b/espanso/src/patch/patches/linux/gedit_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("Gedit"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/generic_terminal_x11.rs b/espanso/src/patch/patches/linux/generic_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/generic_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/generic_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("terminal"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/kitty_terminal_x11.rs b/espanso/src/patch/patches/linux/kitty_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/kitty_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/kitty_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("kitty"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/konsole_terminal_x11.rs b/espanso/src/patch/patches/linux/konsole_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/konsole_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/konsole_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("konsole"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/libreoffice_writer_x11.rs b/espanso/src/patch/patches/linux/libreoffice_writer_x11.rs
+--- a/espanso/src/patch/patches/linux/libreoffice_writer_x11.rs
++++ b/espanso/src/patch/patches/linux/libreoffice_writer_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("libreoffice-writer"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/simple_terminal_2_x11.rs b/espanso/src/patch/patches/linux/simple_terminal_2_x11.rs
+--- a/espanso/src/patch/patches/linux/simple_terminal_2_x11.rs
++++ b/espanso/src/patch/patches/linux/simple_terminal_2_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().to_lowercase().contains("st"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/simple_terminal_x11.rs b/espanso/src/patch/patches/linux/simple_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/simple_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/simple_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("stterm"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/terminator_terminal_x11.rs b/espanso/src/patch/patches/linux/terminator_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/terminator_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/terminator_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("Terminator"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/termite_terminal_x11.rs b/espanso/src/patch/patches/linux/termite_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/termite_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/termite_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("Termite"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/thunderbird_x11.rs b/espanso/src/patch/patches/linux/thunderbird_x11.rs
+--- a/espanso/src/patch/patches/linux/thunderbird_x11.rs
++++ b/espanso/src/patch/patches/linux/thunderbird_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("Thunderbird"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/tilix_terminal_x11.rs b/espanso/src/patch/patches/linux/tilix_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/tilix_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/tilix_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("Tilix"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/urxvt_terminal_x11.rs b/espanso/src/patch/patches/linux/urxvt_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/urxvt_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/urxvt_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("URxvt"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/virtualbox_x11.rs b/espanso/src/patch/patches/linux/virtualbox_x11.rs
+--- a/espanso/src/patch/patches/linux/virtualbox_x11.rs
++++ b/espanso/src/patch/patches/linux/virtualbox_x11.rs
+@@ -27,7 +27,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("VirtualBox Machine"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/xterm_terminal_x11.rs b/espanso/src/patch/patches/linux/xterm_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/xterm_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/xterm_terminal_x11.rs
+@@ -27,7 +27,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("XTerm"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/linux/yakuake_terminal_x11.rs b/espanso/src/patch/patches/linux/yakuake_terminal_x11.rs
+--- a/espanso/src/patch/patches/linux/yakuake_terminal_x11.rs
++++ b/espanso/src/patch/patches/linux/yakuake_terminal_x11.rs
+@@ -25,7 +25,7 @@ use crate::patch::PatchDefinition;
+ pub fn patch() -> PatchDefinition {
+     PatchDefinition {
+         name: module_path!().split(':').next_back().unwrap_or("unknown"),
+-        is_enabled: || cfg!(target_os = "linux") && !super::util::is_wayland(),
++        is_enabled: || cfg!(any(target_os = "linux", target_os = "android")) && !super::util::is_wayland(),
+         should_patch: |app| app.class.unwrap_or_default().contains("yakuake"),
+         apply: |base, name| {
+             Arc::new(PatchedConfig::patch(
+diff --git a/espanso/src/patch/patches/mod.rs b/espanso/src/patch/patches/mod.rs
+--- a/espanso/src/patch/patches/mod.rs
++++ b/espanso/src/patch/patches/mod.rs
+@@ -22,7 +22,7 @@ use espanso_config::config::{Backend, RMLVOConfig, ToggleKey};
+ #[cfg(target_os = "windows")]
+ pub mod win;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub mod linux;
+ 
+ #[macro_use]
+diff --git a/espanso/src/path/mod.rs b/espanso/src/path/mod.rs
+--- a/espanso/src/path/mod.rs
++++ b/espanso/src/path/mod.rs
+@@ -35,13 +35,13 @@ pub use win::is_espanso_in_path;
+ #[cfg(target_os = "windows")]
+ pub use win::remove_espanso_from_path;
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ mod linux;
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub use linux::add_espanso_to_path;
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub use linux::is_espanso_in_path;
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub use linux::remove_espanso_from_path;
+ 
+ use log::{debug, info};
